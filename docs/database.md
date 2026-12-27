@@ -201,8 +201,7 @@ erDiagram
 | created_at | DATETIME(6) | |
 | updated_at | DATETIME(6) | |
 
-Ogni componente deve avere una sola provenienza originale,
-tramite purchase_order_item_id oppure source_device_id.
+Ogni componente deve avere una sola provenienza originale, tramite purchase_order_item_id oppure source_device_id.
 
 ### 6.2 ComponentInstallation — `component_installations`
 
@@ -233,13 +232,11 @@ Ogni componente può avere una sola installazione attiva.
 | performed_by | BIGINT | FK → users |
 | notes | TEXT | NULL |
 
-Ogni movimento deve riferirsi esclusivamente a un dispositivo
-oppure a un componente.
+Ogni movimento deve riferirsi esclusivamente a un dispositivo oppure a un componente.
 
 ## 8. Customer Management
 
-La gestione dei clienti utilizza l'ereditarietà JPA
-con strategia JOINED.
+La gestione dei clienti utilizza l'ereditarietà JPA con strategia JOINED.
 
 ```mermaid
 erDiagram
@@ -351,8 +348,7 @@ Vincolo: `UNIQUE(sales_order_id, device_id)`
 
 Vincolo: `CHECK(end_date > start_date)`
 
-Lo stato della garanzia viene calcolato dinamicamente
-attraverso le date di validità e l'eventuale annullamento.
+Lo stato della garanzia viene calcolato dinamicamente attraverso le date di validità e l'eventuale annullamento.
 
 ## 11. Repair Management
 
@@ -399,7 +395,6 @@ Ogni dispositivo può avere una sola riparazione attiva.
 
 ## 12. Reporting
 
-I report vengono generati dinamicamente attraverso query SQL
-eseguite con MyBatis e JDBC sulle tabelle esistenti.
+I report vengono generati dinamicamente attraverso query SQL eseguite con MyBatis e JDBC sulle tabelle esistenti.
 
 Non sono previste tabelle dedicate alla persistenza dei report.
