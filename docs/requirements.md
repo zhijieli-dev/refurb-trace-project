@@ -370,7 +370,7 @@ Il sistema deve consentire la gestione del processo di ricondizionamento dei dis
 - RF-102: Generazione di report relativi alle vendite.
 - RF-103: Generazione di report relativi alle disponibilità di magazzino.
 - RF-104: Generazione di report relativi alle riparazioni.
-- RF-105: Generazione di report relativi ai resi e ai rimborsi.
+- RF-105: Generazione di report relativi hai resi e ai rimborsi.
 - RF-106: Generazione di report relativi alle garanzie.
 - RF-107: Applicazione di filtri dinamici e temporali ai report compatibili.
 - RF-108: Esportazione dei risultati in formato CSV.
