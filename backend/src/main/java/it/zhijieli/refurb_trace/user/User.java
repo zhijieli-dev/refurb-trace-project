@@ -55,4 +55,12 @@ public class User {
         this.passwordHash = passwordHash;
         this.role = role;
     }
+
+    public void activate() {
+        active = true;
+    }
+
+    public void deactivate() {
+        active = false;
+    }
 }

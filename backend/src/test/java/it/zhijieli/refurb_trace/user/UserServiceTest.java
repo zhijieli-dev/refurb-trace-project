@@ -1,6 +1,7 @@
 package it.zhijieli.refurb_trace.user;
 
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
+import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
@@ -11,9 +12,14 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -149,5 +155,82 @@ class UserServiceTest {
         assertThat(capturedUser.getPasswordHash()).isEqualTo("123456");
         assertThat(capturedUser.getRole()).isEqualTo(createUserRequest.role());
         assertThat(capturedUser.isActive()).isEqualTo(true);
+    }
+
+    // Pagination
+
+    @Test
+    void shouldReturnPageOfUsers() {
+        PageRequest pageRequest = PageRequest.of(0, 10);
+
+        User user1 = new User(
+                "Beta",
+                "XXX",
+                "beta@gmail.com",
+                "123.com",
+                Role.OPERATOR
+        );
+
+        User user2 = new User(
+                "Alfa",
+                "YYY",
+                "alfa@gmail.com",
+                "123.com",
+                Role.TECHNICIAN
+        );
+
+        UserResponse response1 = new UserResponse(
+                1L,
+                "Beta",
+                "XXX",
+                "beta@gmail.com",
+                Role.OPERATOR,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        UserResponse response2 = new UserResponse(
+                2L,
+                "Alfa",
+                "YYY",
+                "alfa@gmail.com",
+                Role.TECHNICIAN,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        List<User> users = List.of(user1, user2);
+
+        Page<User> userPage = new PageImpl<>(users, pageRequest, users.size());
+
+        when(userRepository.findAll(any(Specification.class), eq(pageRequest))).thenReturn(userPage);
+        when(userMapper.toResponse(user1)).thenReturn(response1);
+        when(userMapper.toResponse(user2)).thenReturn(response2);
+
+        Page<UserResponse> actualPage = userService.getUsers(pageRequest, new UserFilter(null, null, null, null, null));
+
+        assertThat(actualPage.getContent()).containsExactly(response1, response2);
+        assertThat(actualPage.getTotalElements()).isEqualTo(2);
+        assertThat(actualPage.getTotalPages()).isEqualTo(1);
+        assertThat(actualPage.getNumber()).isEqualTo(0);
+        assertThat(actualPage.getSize()).isEqualTo(10);
+    }
+
+    @Test
+    void shouldReturnEmptyPageWhenNoUsersExist() {
+        PageRequest pageRequest = PageRequest.of(0, 10);
+
+        when(userRepository.findAll(any(Specification.class), eq(pageRequest))).thenReturn(Page.empty(pageRequest));
+
+        Page<UserResponse> users = userService.getUsers(pageRequest, new UserFilter(null, null, null, null, null));
+
+        assertThat(users.getContent()).isEmpty();
+        assertThat(users.getTotalElements()).isEqualTo(0);
+        assertThat(users.getTotalPages()).isEqualTo(0);
+        assertThat(users.getSize()).isEqualTo(10);
+
+        verifyNoInteractions(userMapper);
     }
 }

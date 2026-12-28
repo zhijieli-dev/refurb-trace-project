@@ -1,13 +1,20 @@
 package it.zhijieli.refurb_trace.user;
 
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
+import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import org.springframework.data.domain.Pageable;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -41,5 +48,12 @@ public class UserService {
         User savedUser = userRepository.save(user);
 
         return userMapper.toResponse(savedUser);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<UserResponse> getUsers(Pageable pageable, UserFilter filter) {
+        Specification<User> specification = UserSpecification.withFilters(filter);
+        Page<User> users = userRepository.findAll(specification, pageable);
+        return users.map(userMapper::toResponse);
     }
 }
