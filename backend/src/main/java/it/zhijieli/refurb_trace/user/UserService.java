@@ -1,0 +1,45 @@
+package it.zhijieli.refurb_trace.user;
+
+import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
+import it.zhijieli.refurb_trace.user.dto.UserResponse;
+import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class UserService {
+    private final UserRepository userRepository;
+    private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
+
+    @Transactional(readOnly = true)
+    public UserResponse getUserById(Long id) {
+        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+        return userMapper.toResponse(user);
+    }
+
+    @Transactional
+    public UserResponse createUser(CreateUserRequest createUserRequest) {
+        if(userRepository.existsByEmail(createUserRequest.email())) {
+            throw new EmailAlreadyExistsException();
+        }
+
+        String passwordHash = passwordEncoder.encode(createUserRequest.password());
+
+        User user = new User(
+                createUserRequest.firstName(),
+                createUserRequest.lastName(),
+                createUserRequest.email(),
+                passwordHash,
+                createUserRequest.role()
+        );
+
+        User savedUser = userRepository.save(user);
+
+        return userMapper.toResponse(savedUser);
+    }
+}
