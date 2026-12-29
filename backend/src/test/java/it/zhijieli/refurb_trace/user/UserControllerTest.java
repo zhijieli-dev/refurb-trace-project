@@ -1,0 +1,128 @@
+package it.zhijieli.refurb_trace.user;
+
+import it.zhijieli.refurb_trace.user.dto.UserFilter;
+import it.zhijieli.refurb_trace.user.dto.UserResponse;
+import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(UserController.class)
+class UserControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private UserService userService;
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnUserWhenIdExists() throws Exception {
+        UserResponse userResponse = new UserResponse(
+                1L,
+                "Marco",
+                "Rossi",
+                "marco@gmail.com",
+                Role.ADMIN,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        when(userService.getUserById(1L)).thenReturn(userResponse);
+
+        mockMvc.perform(get("/api/users/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.firstName").value("Marco"))
+                .andExpect(jsonPath("$.lastName").value("Rossi"))
+                .andExpect(jsonPath("$.email").value("marco@gmail.com"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnNotFoundWhenUserDoesNotExist() throws Exception {
+        when(userService.getUserById(99L)).thenThrow(new UserNotFoundException(99L));
+
+        mockMvc.perform(get("/api/users/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("User with id 99 not found"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnFilteredPageOfUsers() throws Exception {
+        UserResponse userResponse = new UserResponse(
+                1L,
+                "Marco",
+                "Rossi",
+                "marco@gmail.com",
+                Role.TECHNICIAN,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        PageRequest pageRequest = PageRequest.of(0, 10);
+
+        UserFilter userFilter = new UserFilter(null, null, null, Role.TECHNICIAN, true);
+
+        Page<UserResponse> page = new PageImpl<>(List.of(userResponse), pageRequest, 1);
+
+        when(userService.getUsers(pageRequest, userFilter)).thenReturn(page);
+
+        mockMvc.perform(get("/api/users")
+                        .param("role", "TECHNICIAN")
+                        .param("active", "true")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].firstName").value("Marco"))
+                .andExpect(jsonPath("$.content[0].role").value("TECHNICIAN"))
+                .andExpect(jsonPath("$.content[0].active").value(true))
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(10))
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$.page.totalPages").value(1));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnEmptyPageWhenNoUsersMatchFilters() throws Exception {
+        PageRequest pageRequest = PageRequest.of(0, 10);
+        UserFilter userFilter = new UserFilter(null, null, null, Role.TECHNICIAN, false);
+        Page<UserResponse> page = Page.empty(pageRequest);
+
+        when(userService.getUsers(pageRequest, userFilter)).thenReturn(page);
+
+        mockMvc.perform(get("/api/users")
+                .param("page", "0")
+                .param("size", "10")
+                .param("role", "TECHNICIAN")
+                .param("active", "false"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty())
+                .andExpect(jsonPath("$.page.number").value(0))
+                .andExpect(jsonPath("$.page.size").value(10))
+                .andExpect(jsonPath("$.page.totalElements").value(0))
+                .andExpect(jsonPath("$.page.totalPages").value(0));
+    }
+}
