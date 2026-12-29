@@ -1,6 +1,7 @@
 package it.zhijieli.refurb_trace.user;
 
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
+import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
@@ -232,5 +233,70 @@ class UserServiceTest {
         assertThat(users.getSize()).isEqualTo(10);
 
         verifyNoInteractions(userMapper);
+    }
+
+    // ------------------------------
+
+    @Test
+    void shouldThrowUserNotFoundExceptionWhenUpdatingNonExistingUser() {
+        UpdateUserRequest request = new UpdateUserRequest("Beta", "XD", "beta@gmail.com", Role.OPERATOR);
+
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.updateUser(99L, request))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verifyNoInteractions(userMapper);
+        verify(userRepository, never()).existsByEmailAndIdNot(request.email(), 99L);
+        verify(userRepository, never()).flush();
+    }
+
+    @Test
+    void shouldThrowEmailAlreadyExistsExceptionWhenUpdatingUser() {
+        UpdateUserRequest request = new UpdateUserRequest("Beta", "XD", "beta@gmail.com", Role.TECHNICIAN);
+
+        User user = new User("Marco", "Rossi", "marco@gmail.com", "123.com", Role.OPERATOR);
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(userRepository.existsByEmailAndIdNot(request.email(), 1L)).thenReturn(true);
+
+        assertThatThrownBy(() -> userService.updateUser(1L, request))
+                .isInstanceOf(EmailAlreadyExistsException.class);
+        assertThat(user.getFirstName()).isEqualTo("Marco");
+        assertThat(user.getEmail()).isEqualTo("marco@gmail.com");
+
+        verify(userRepository, never()).flush();
+        verifyNoInteractions(userMapper);
+    }
+
+    @Test
+    void shouldUpdateUserSuccessfully() {
+        UpdateUserRequest newData = new UpdateUserRequest("Luca", "Verdi", "luca@gmail.com", Role.TECHNICIAN);
+        User oldData = new User("Marco", "Rossi", "marco@gmail.com", "123.com", Role.OPERATOR);
+        UserResponse userResponse = new UserResponse(
+                1L,
+                "Luca",
+                "Verdi",
+                "luca@gmail.com",
+                Role.TECHNICIAN,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        when(userRepository.findById(1L)).thenReturn(Optional.of(oldData));
+        when(userRepository.existsByEmailAndIdNot(newData.email(), 1L)).thenReturn(false);
+        when(userMapper.toResponse(oldData)).thenReturn(userResponse);
+
+        UserResponse actualResponse = userService.updateUser(1L, newData);
+
+        assertThat(actualResponse).isEqualTo(userResponse);
+        assertThat(oldData.getFirstName()).isEqualTo(newData.firstName());
+        assertThat(oldData.getLastName()).isEqualTo(newData.lastName());
+        assertThat(oldData.getEmail()).isEqualTo(newData.email());
+        assertThat(oldData.getRole()).isEqualTo(newData.role());
+
+        verify(userRepository).flush();
+        verify(userRepository, never()).save(oldData);
     }
 }

@@ -1,6 +1,7 @@
 package it.zhijieli.refurb_trace.user;
 
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
+import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
@@ -20,10 +21,10 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(UserController.class)
@@ -164,7 +165,7 @@ class UserControllerTest {
                         .with(csrf()))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1L))
-                .andExpect(header().string("Location", "/api/users/1" ));
+                .andExpect(header().string("Location", "/api/users/1"));
     }
 
     @Test
@@ -179,9 +180,9 @@ class UserControllerTest {
         );
 
         mockMvc.perform(post("/api/users")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request))
-                .with(csrf()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .with(csrf()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.detail").value("Invalid Request"))
@@ -202,12 +203,95 @@ class UserControllerTest {
         when(userService.createUser(request)).thenThrow(new EmailAlreadyExistsException());
 
         mockMvc.perform(post("/api/users")
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.title").value("Conflict"))
                 .andExpect(jsonPath("$.detail").value("Email is already registered"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldUpdateUserSuccessfully() throws Exception {
+        UpdateUserRequest request = new UpdateUserRequest("Alfa", "XXX", "alfa@gmail.com", Role.OPERATOR);
+        UserResponse response = new UserResponse(
+                1L,
+                "Alfa",
+                "XXX",
+                "alfa@gmail.com",
+                Role.OPERATOR,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        when(userService.updateUser(1L, request)).thenReturn(response);
+
+        mockMvc.perform(put("/api/users/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .with(csrf())
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(response.id()))
+                .andExpect(jsonPath("$.firstName").value(response.firstName()))
+                .andExpect(jsonPath("$.lastName").value(response.lastName()))
+                .andExpect(jsonPath("$.email").value(response.email()))
+                .andExpect(jsonPath("$.role").value(response.role().name()));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnNotFoundWhenUpdatingNonExistingUser() throws Exception {
+        UpdateUserRequest request = new UpdateUserRequest("Alfa", "XXX", "alfa@gmail.com", Role.OPERATOR);
+
+        when(userService.updateUser(99L, request)).thenThrow(new UserNotFoundException(99L));
+
+        mockMvc.perform(put("/api/users/99")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("User with id 99 not found"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnConflictWhenUpdatingUserWithExistingEmail() throws Exception {
+        UpdateUserRequest request = new UpdateUserRequest("Alfa", "XXX", "alfa@gmail.com", Role.OPERATOR);
+
+        when(userService.updateUser(1L, request)).thenThrow(new EmailAlreadyExistsException());
+
+        mockMvc.perform(put("/api/users/1")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.detail").value("Email is already registered"));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnBadRequestWhenUpdatingUserWithInvalidData() throws Exception {
+        UpdateUserRequest request = new UpdateUserRequest("", "Rossi", "invalid-email", null);
+
+        mockMvc.perform(put("/api/users/1")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Invalid Request"))
+                .andExpect(jsonPath("$.errors.firstName").isNotEmpty())
+                .andExpect(jsonPath("$.errors.email").isNotEmpty())
+                .andExpect(jsonPath("$.errors.role").isNotEmpty());
+
+        verifyNoInteractions(userService);
     }
 }

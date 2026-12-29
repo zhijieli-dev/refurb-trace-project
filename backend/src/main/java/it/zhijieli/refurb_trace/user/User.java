@@ -41,7 +41,7 @@ public class User {
     private boolean active = true;
 
     @CreatedDate
-    @Column(nullable = false,  updatable = false, name = "created_at")
+    @Column(nullable = false, updatable = false, name = "created_at")
     private LocalDateTime createdAt;
 
     @LastModifiedDate
@@ -62,5 +62,12 @@ public class User {
 
     public void deactivate() {
         active = false;
+    }
+
+    public void update(String firstName, String lastName, String email, Role role) {
+        this.firstName = firstName;
+        this.lastName = lastName;
+        this.email = email;
+        this.role = role;
     }
 }

@@ -1,6 +1,7 @@
 package it.zhijieli.refurb_trace.user;
 
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
+import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
@@ -55,5 +56,16 @@ public class UserService {
         Specification<User> specification = UserSpecification.withFilters(filter);
         Page<User> users = userRepository.findAll(specification, pageable);
         return users.map(userMapper::toResponse);
+    }
+
+    @Transactional
+    public UserResponse updateUser(Long id, UpdateUserRequest request) {
+        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+        if(userRepository.existsByEmailAndIdNot(request.email(), id)) {
+            throw new EmailAlreadyExistsException();
+        }
+        user.update(request.firstName(), request.lastName(), request.email(), request.role());
+        userRepository.flush();
+        return userMapper.toResponse(user);
     }
 }
