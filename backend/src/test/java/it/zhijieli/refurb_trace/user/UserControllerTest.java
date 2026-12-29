@@ -1,7 +1,9 @@
 package it.zhijieli.refurb_trace.user;
 
+import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
+import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,23 +11,29 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(UserController.class)
 class UserControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @MockitoBean
     private UserService userService;
@@ -114,15 +122,92 @@ class UserControllerTest {
         when(userService.getUsers(pageRequest, userFilter)).thenReturn(page);
 
         mockMvc.perform(get("/api/users")
-                .param("page", "0")
-                .param("size", "10")
-                .param("role", "TECHNICIAN")
-                .param("active", "false"))
+                        .param("page", "0")
+                        .param("size", "10")
+                        .param("role", "TECHNICIAN")
+                        .param("active", "false"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isEmpty())
                 .andExpect(jsonPath("$.page.number").value(0))
                 .andExpect(jsonPath("$.page.size").value(10))
                 .andExpect(jsonPath("$.page.totalElements").value(0))
                 .andExpect(jsonPath("$.page.totalPages").value(0));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldCreateUserSuccessfully() throws Exception {
+        CreateUserRequest request = new CreateUserRequest(
+                "Beta",
+                "XD",
+                "beta@gmail.com",
+                "123.com",
+                Role.OPERATOR
+        );
+
+        UserResponse response = new UserResponse(
+                1L,
+                "Beta",
+                "XD",
+                "beta@gmail.com",
+                Role.OPERATOR,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        when(userService.createUser(request)).thenReturn(response);
+
+        mockMvc.perform(post("/api/users")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request))
+                        .with(csrf()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(1L))
+                .andExpect(header().string("Location", "/api/users/1" ));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnBadRequestWhenEmailIsInvalid() throws Exception {
+        CreateUserRequest request = new CreateUserRequest(
+                "Beta",
+                "XD",
+                "betagmailcom",
+                "123.com",
+                Role.OPERATOR
+        );
+
+        mockMvc.perform(post("/api/users")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request))
+                .with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value("Invalid Request"))
+                .andExpect(jsonPath("$.errors.email").isNotEmpty());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnConflictWhenEmailAlreadyExists() throws Exception {
+        CreateUserRequest request = new CreateUserRequest(
+                "Beta",
+                "XD",
+                "beta@gmail.com",
+                "123.com",
+                Role.OPERATOR
+        );
+
+        when(userService.createUser(request)).thenThrow(new EmailAlreadyExistsException());
+
+        mockMvc.perform(post("/api/users")
+                .with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.detail").value("Email is already registered"));
     }
 }
