@@ -5,6 +5,7 @@ import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -298,5 +299,88 @@ class UserServiceTest {
 
         verify(userRepository).flush();
         verify(userRepository, never()).save(oldData);
+    }
+
+    // ------------------------------------------
+
+    @Test
+    void shouldThrowSelfDeactivationExceptionWhenDeactivatingOwnAccount() {
+        assertThatThrownBy(() -> userService.deactivateUser(1L, 1L))
+                .isInstanceOf(SelfDeactivationException.class);
+
+        verifyNoInteractions(userRepository, userMapper);
+    }
+
+    @Test
+    void shouldThrowUserNotFoundExceptionWhenDeactivatingNonExistingUser() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.deactivateUser(99L, 1L))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verifyNoInteractions(userMapper);
+        verify(userRepository, never()).flush();
+    }
+
+    @Test
+    void shouldDeactivateUserSuccessfully() {
+        User user = new User("Beta", "XD", "beta@gmail.com", "123.com", Role.OPERATOR);
+        UserResponse response = new UserResponse(
+                2L,
+                "Beta",
+                "XD",
+                "beta@gmail.com",
+                Role.OPERATOR,
+                false,
+                LocalDateTime.now(),
+                LocalDateTime.now());
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
+        when(userMapper.toResponse(user)).thenReturn(response);
+
+        UserResponse actualResponse = userService.deactivateUser(2L, 1L);
+
+        assertThat(user.isActive()).isFalse();
+        assertThat(actualResponse).isEqualTo(response);
+
+        verify(userRepository).flush();
+        verify(userRepository, never()).save(user);
+    }
+
+    @Test
+    void shouldThrowUserNotFoundExceptionWhenActivatingNonExistingUser() {
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.activateUser(99L))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verifyNoInteractions(userMapper);
+        verify(userRepository, never()).flush();
+    }
+
+    @Test
+    void shouldActivateUserSuccessfully() {
+        User user = new User("Beta", "XD", "beta@gmail.com", "123.com", Role.OPERATOR);
+        user.deactivate();
+        UserResponse response = new UserResponse(
+                2L,
+                "Beta",
+                "XD",
+                "beta@gmail.com",
+                Role.OPERATOR,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now());
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
+        when(userMapper.toResponse(user)).thenReturn(response);
+
+        UserResponse actualResponse = userService.activateUser(2L);
+
+        assertThat(user.isActive()).isTrue();
+        assertThat(actualResponse).isEqualTo(response);
+
+        verify(userRepository).flush();
+        verify(userRepository, never()).save(user);
     }
 }

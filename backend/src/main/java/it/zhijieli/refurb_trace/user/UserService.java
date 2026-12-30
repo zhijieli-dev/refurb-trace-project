@@ -5,17 +5,15 @@ import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import org.springframework.data.domain.Pageable;
-
-import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -65,6 +63,27 @@ public class UserService {
             throw new EmailAlreadyExistsException();
         }
         user.update(request.firstName(), request.lastName(), request.email(), request.role());
+        userRepository.flush();
+        return userMapper.toResponse(user);
+    }
+
+    @Transactional
+    public UserResponse deactivateUser(Long id, Long authenticatedUserId) {
+        if(id.equals(authenticatedUserId)) {
+            throw new SelfDeactivationException();
+        }
+
+        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+        user.deactivate();
+        userRepository.flush();
+
+        return userMapper.toResponse(user);
+    }
+
+    @Transactional
+    public UserResponse activateUser(Long id) {
+        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+        user.activate();
         userRepository.flush();
         return userMapper.toResponse(user);
     }

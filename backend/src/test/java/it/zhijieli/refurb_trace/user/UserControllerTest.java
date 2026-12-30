@@ -1,10 +1,12 @@
 package it.zhijieli.refurb_trace.user;
 
+import it.zhijieli.refurb_trace.security.UserPrincipal;
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UserFilter;
 import it.zhijieli.refurb_trace.user.dto.UserResponse;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,6 +17,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
@@ -24,6 +27,7 @@ import java.util.List;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -38,6 +42,12 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    private UserPrincipal createAdminPrincipal(Long id) {
+        User user = new User("admin", "ad", "admin@gmail.com", "123", Role.ADMIN);
+        ReflectionTestUtils.setField(user, "id", id);
+        return new UserPrincipal(user);
+    }
 
     @Test
     @WithMockUser(roles = "ADMIN")
@@ -293,5 +303,99 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.errors.role").isNotEmpty());
 
         verifyNoInteractions(userService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldActivateUserSuccessfully() throws Exception {
+        UserResponse response = new UserResponse(
+                2L,
+                "Marco",
+                "Rossi",
+                "marco@gmail.com",
+                Role.OPERATOR,
+                true,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+
+        when(userService.activateUser(2L)).thenReturn(response);
+
+        mockMvc.perform(patch("/api/users/2/activate")
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.id").value(2));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnNotFoundWhenActivatingNonExistingUser() throws Exception {
+        when(userService.activateUser(99L)).thenThrow(new UserNotFoundException(99L));
+
+        mockMvc.perform(patch("/api/users/99/activate")
+                        .with(csrf()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("User with id 99 not found"));
+    }
+
+    @Test
+    void shouldDeactivateUserSuccessfully() throws Exception {
+        UserPrincipal userPrincipal = createAdminPrincipal(1L);
+
+        UserResponse response = new UserResponse(
+                2L,
+                "Beta",
+                "Verde",
+                "beta@gmail.com",
+                Role.OPERATOR,
+                false,
+                null,
+                null
+        );
+
+        when(userService.deactivateUser(2L, 1L)).thenReturn(response);
+
+        mockMvc.perform(patch("/api/users/2/deactivate")
+                        .with(user(userPrincipal))
+                        .with(csrf()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(2))
+                .andExpect(jsonPath("$.active").value(false));
+    }
+
+    @Test
+    void shouldReturnForbiddenWhenDeactivatingOwnAccount() throws Exception {
+        UserPrincipal userPrincipal = createAdminPrincipal(1L);
+
+        when(userService.deactivateUser(1L, 1L))
+                .thenThrow(new SelfDeactivationException());
+
+        mockMvc.perform(patch("/api/users/1/deactivate")
+                        .with(user(userPrincipal))
+                        .with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.detail").value("You cannot deactivate your own account"));
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenDeactivatingNonExistingUser() throws Exception {
+        UserPrincipal userPrincipal = createAdminPrincipal(1L);
+
+        when(userService.deactivateUser(99L, 1L))
+                .thenThrow(new UserNotFoundException(99L));
+
+        mockMvc.perform(patch("/api/users/99/deactivate")
+                        .with(csrf())
+                        .with(user(userPrincipal)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.title").value("Not Found"))
+                .andExpect(jsonPath("$.detail").value("User with id 99 not found"));
+
     }
 }
