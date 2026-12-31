@@ -21,11 +21,23 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .authorizeHttpRequests(auth ->
-                        auth.requestMatchers("/api/users/**").hasRole("ADMIN")
+                        auth
+                                .requestMatchers("/api/users/**").hasRole("ADMIN")
                                 .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex ->
-                        ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
+                        ex
+                                .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                .formLogin(form ->
+                        form
+                                .loginProcessingUrl("/api/auth/login")
+                                .usernameParameter("email")
+                                .passwordParameter("password")
+                                .successHandler((request, response, authentication)
+                                        -> response.setStatus(HttpStatus.NO_CONTENT.value()))
+                                .failureHandler((request, response, exception)
+                                                -> response.setStatus(HttpStatus.UNAUTHORIZED.value()))
+                );
 
         return http.build();
     }
