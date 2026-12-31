@@ -1,5 +1,6 @@
 package it.zhijieli.refurb_trace.user;
 
+import it.zhijieli.refurb_trace.config.SecurityConfig;
 import it.zhijieli.refurb_trace.security.UserPrincipal;
 import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
 import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
@@ -9,8 +10,11 @@ import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
 import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -32,6 +36,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(UserController.class)
+@Import(SecurityConfig.class)
 class UserControllerTest {
 
     @Autowired
@@ -397,5 +402,43 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.title").value("Not Found"))
                 .andExpect(jsonPath("$.detail").value("User with id 99 not found"));
 
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OPERATOR", "TECHNICIAN"})
+    void shouldReturnForbiddenWhenNonAdminActivatesUser(String role) throws Exception {
+        mockMvc.perform(patch("/api/users/2/activate")
+                        .with(user("test").roles(role))
+                        .with(csrf()))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnForbiddenWhenCsrfTokenIsMissing() throws Exception {
+        mockMvc.perform(patch("/api/users/2/activate"))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void shouldReturnForbiddenWhenCsrfTokenIsInvalid() throws Exception {
+        mockMvc.perform(patch("/api/users/2/activate")
+                        .with(csrf().useInvalidToken()))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(userService);
+    }
+
+    @Test
+    void shouldReturnUnauthorizedWhenUserIsNotAuthenticated() throws Exception {
+        mockMvc.perform(get("/api/users/2"))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(userService);
     }
 }
