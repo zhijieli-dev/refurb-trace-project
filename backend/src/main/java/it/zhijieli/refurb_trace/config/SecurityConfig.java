@@ -36,7 +36,13 @@ public class SecurityConfig {
                                 .successHandler((request, response, authentication)
                                         -> response.setStatus(HttpStatus.NO_CONTENT.value()))
                                 .failureHandler((request, response, exception)
-                                                -> response.setStatus(HttpStatus.UNAUTHORIZED.value()))
+                                        -> response.setStatus(HttpStatus.UNAUTHORIZED.value()))
+                )
+                .logout(out ->
+                        out
+                                .logoutUrl("/api/auth/logout")
+                                .logoutSuccessHandler((request, response, authentication)
+                                                -> response.setStatus(HttpStatus.NO_CONTENT.value()))
                 );
 
         return http.build();
