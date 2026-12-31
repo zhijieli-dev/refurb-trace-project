@@ -8,18 +8,22 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.authenticated;
 import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -125,5 +129,27 @@ public class LoginTest {
                 .andExpect(unauthenticated());
 
         verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void shouldRemainAuthenticatedAfterLogin() throws Exception {
+        String email = "alfa@gmail.com";
+        String password = "123.com";
+
+        when(userRepository.findByEmail(email)).thenReturn(Optional.of(createUser(email, password)));
+
+        MvcResult result = mockMvc.perform(createLoginRequest(email, password))
+                .andExpect(status().isNoContent())
+                .andExpect(authenticated())
+                .andReturn();
+
+        MockHttpSession session = (MockHttpSession) result.getRequest().getSession(false);
+
+        assertNotNull(session);
+
+        mockMvc.perform(get("/api/users")
+                        .session(session))
+                .andExpect(authenticated().withUsername(email))
+                .andExpect(status().isForbidden());
     }
 }
