@@ -70,4 +70,8 @@ public class User {
         this.email = email;
         this.role = role;
     }
+
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
 }

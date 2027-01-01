@@ -1,10 +1,8 @@
 package it.zhijieli.refurb_trace.user;
 
-import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
-import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
-import it.zhijieli.refurb_trace.user.dto.UserFilter;
-import it.zhijieli.refurb_trace.user.dto.UserResponse;
+import it.zhijieli.refurb_trace.user.dto.*;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.IncorrectCurrentPasswordException;
 import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import org.junit.jupiter.api.Test;
@@ -383,4 +381,49 @@ class UserServiceTest {
         verify(userRepository).flush();
         verify(userRepository, never()).save(user);
     }
+
+    // ----------------------------------------------
+
+    @Test
+    void shouldThrowUserNotFoundExceptionWhenChangingPasswordForNonExistingUser() {
+        ChangePasswordRequest request = new ChangePasswordRequest("123.com", "123");
+
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userService.changePassword(99L, request))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verifyNoInteractions(passwordEncoder);
+    }
+
+    @Test
+    void shouldThrowIncorrectCurrentPasswordExceptionWhenCurrentPasswordIsWrong() {
+        User user = new User("A", "B", "ab@gmail.com", "123", Role.OPERATOR);
+        ChangePasswordRequest request = new ChangePasswordRequest("321", "123.com");
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())).thenReturn(false);
+
+        assertThatThrownBy(() -> userService.changePassword(2L, request))
+                .isInstanceOf(IncorrectCurrentPasswordException.class);
+        assertThat(user.getPasswordHash()).isEqualTo("123");
+
+        verify(passwordEncoder, never()).encode(any());
+    }
+
+    @Test
+    void shouldChangePasswordSuccessfully() {
+        User user = new User("A", "B", "ab@gmail.com", "oldPassword", Role.OPERATOR);
+        ChangePasswordRequest request = new ChangePasswordRequest("oldPassword", "newPassword");
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())).thenReturn(true);
+        when(passwordEncoder.encode(request.newPassword())).thenReturn("newPasswordHash");
+
+        userService.changePassword(2L, request);
+
+        assertThat(user.getPasswordHash()).isEqualTo("newPasswordHash");
+    }
+
+
 }

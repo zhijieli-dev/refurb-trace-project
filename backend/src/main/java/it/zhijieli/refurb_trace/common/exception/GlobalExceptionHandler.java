@@ -1,6 +1,7 @@
 package it.zhijieli.refurb_trace.common.exception;
 
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.IncorrectCurrentPasswordException;
 import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import org.springframework.http.HttpStatus;
@@ -50,5 +51,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SelfDeactivationException.class)
     public ProblemDetail handleSelfDeactivationException(SelfDeactivationException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(IncorrectCurrentPasswordException.class)
+    public ProblemDetail handleIncorrectCurrentPasswordException(IncorrectCurrentPasswordException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 }

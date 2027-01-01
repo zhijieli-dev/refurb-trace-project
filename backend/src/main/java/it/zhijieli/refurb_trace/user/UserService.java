@@ -1,10 +1,8 @@
 package it.zhijieli.refurb_trace.user;
 
-import it.zhijieli.refurb_trace.user.dto.CreateUserRequest;
-import it.zhijieli.refurb_trace.user.dto.UpdateUserRequest;
-import it.zhijieli.refurb_trace.user.dto.UserFilter;
-import it.zhijieli.refurb_trace.user.dto.UserResponse;
+import it.zhijieli.refurb_trace.user.dto.*;
 import it.zhijieli.refurb_trace.user.exception.EmailAlreadyExistsException;
+import it.zhijieli.refurb_trace.user.exception.IncorrectCurrentPasswordException;
 import it.zhijieli.refurb_trace.user.exception.SelfDeactivationException;
 import it.zhijieli.refurb_trace.user.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -86,5 +84,14 @@ public class UserService {
         user.activate();
         userRepository.flush();
         return userMapper.toResponse(user);
+    }
+
+    @Transactional
+    public void changePassword(Long id, ChangePasswordRequest request) {
+        User user = userRepository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
+        if(!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new IncorrectCurrentPasswordException();
+        }
+        user.changePassword(passwordEncoder.encode(request.newPassword()));
     }
 }
