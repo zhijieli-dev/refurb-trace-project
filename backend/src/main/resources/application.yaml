@@ -14,3 +14,10 @@ spring:
 
   flyway:
     enabled: true
+
+app:
+  initial-admin:
+    first-name: ${INITIAL_ADMIN_FIRST_NAME:}
+    last-name: ${INITIAL_ADMIN_LAST_NAME:}
+    email: ${INITIAL_ADMIN_EMAIL:}
+    password: ${INITIAL_ADMIN_PASSWORD:}
